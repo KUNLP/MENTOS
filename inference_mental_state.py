@@ -1,3 +1,5 @@
+import time
+import re
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
 from datasets import load_dataset
@@ -30,6 +32,143 @@ def set_seed(seed: int = 42):
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
     torch.backends.cuda.matmul.allow_tf32 = True
+
+MIXED_EMOTIONS = {
+    "Hopelessness": "Hopelessness",
+    "Remorse": "Remorse",
+    "Disappointment": "Disappointment",
+    "Sentimental": "Sentimentality",
+    "Jealousy": "Jealousy",
+    "Pessimism": "Pessimism",
+    "Embarrassment": "Embarrassment",
+    "Pride": "Pride",
+    "Nervousness": "Nervousness",
+    "Delight": "Delight",
+    "Gratitude/Love/Caring": "Caring",
+    "Hope/Optimism": "Hope",
+    "Guilt": "Guilt",
+    "Curiosity": "Curiosity",
+}
+
+CLIENT_EMOTIONS = {
+    "Hopelessness",
+    "Remorse",
+    "Disappointment",
+    "Sentimental",
+    "Jealousy",
+    "Pessimism",
+    "Embarrassment",
+    "Nervousness",
+    "Guilt",
+}
+
+ASSISTANT_EMOTIONS = {
+    "Pride",
+    "Delight",
+    "Gratitude/Love/Caring",
+    "Hope/Optimism",
+    "Curiosity",
+}
+
+SCORE_LABELS = {
+    1: "slight",
+    2: "clear",
+    3: "intense",
+}
+
+def format_emotions(emotions):
+    groups = {}
+
+    for name, score in emotions:
+        if score == 0:
+            continue
+
+        label = SCORE_LABELS[score]
+        groups.setdefault(label, []).append(name)
+
+    parts = []
+
+    for label, names in groups.items():
+        if len(names) == 1:
+            joined = names[0]
+        elif len(names) == 2:
+            joined = " and ".join(names)
+        else:
+            joined = ", ".join(names[:-1]) + ", and " + names[-1]
+
+        parts.append(f"{label} {joined}")
+
+    return ", as well as ".join(parts)
+
+def parse_emotion_scores(text):
+    """
+    Extract the Mixed Emotion score from the Emotion Sequence.
+    """
+    scores = {}
+
+    for emotion in MIXED_EMOTIONS:
+        pattern = (
+            rf"(?<![\w/]){re.escape(emotion)}"
+            rf"\s*\([^)]*\)\s*:\s*([0-3])\b"
+        )
+
+        match = re.search(pattern, text)
+
+        scores[emotion] = int(match.group(1)) if match else 0
+
+    return scores
+
+def emotion_to_text(scores):
+    client = []
+    assistant = []
+
+    for original_name, output_name in MIXED_EMOTIONS.items():
+        score = scores.get(original_name, 0)
+
+        if score == 0:
+            continue
+
+        if original_name in CLIENT_EMOTIONS:
+            client.append((output_name, score))
+
+        elif original_name in ASSISTANT_EMOTIONS:
+            assistant.append((output_name, score))
+
+    sentences = []
+
+    if client:
+        sentences.append(
+            "The assistant perceives that the client is experiencing "
+            + format_emotions(client) + "."
+        )
+
+    if assistant:
+        sentences.append(
+            "In response to the client's last utterance, "
+            "the assistant expresses "
+            + format_emotions(assistant) + "."
+        )
+
+    return " ".join(sentences)
+
+def change_emotion(args):
+    with open(args.test_file, "r", encoding="utf-8") as rf:
+        datas = [json.loads(line) for line in rf if line.strip()]
+
+    with open(args.output_file, "w", encoding="utf-8") as wf:
+        for data in datas:
+            emotion_text = data["mental_state"]["Emotion"]
+
+            # 1. Text Sequence → Score (Dict type)
+            scores = parse_emotion_scores(emotion_text)
+
+            # 2. Score (Dict type) → Natural Language
+            data["mental_state"]["Emotion"] = emotion_to_text(scores)
+
+            wf.write(json.dumps(data, ensure_ascii=False) + "\n")
+
+
+
 
 def create_instruction(dialog, mental_state_type, is_ablation=False, is_causal_sequence=False, before_mental_state = [], remove_for_ablation=None):
 
@@ -329,6 +468,8 @@ if __name__ == "__main__":
     
     cli_parser.add_argument("--test_file", type=str, default='data/test.jsonl')
     cli_parser.add_argument("--is_example", action="store_true")
+
+    cli_parser.add_argument("--is_post_emotion", action="store_true")
     
     cli_parser.add_argument("--batch_size", type=int, default=4)
     #cli_parser.add_argument("--num_gpu", type=int, default=0)
@@ -343,7 +484,11 @@ if __name__ == "__main__":
     print("is_BF16:",torch.cuda.is_bf16_supported())
 
     set_seed(args.seed)
-    test(args)
+    
+    if args.is_post_emotion:
+        change_emotion(args)
+    else:
+        test(args)
     
     print(f"evaluate {args.output_file} done!")
     
