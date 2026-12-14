@@ -34,7 +34,7 @@ A commonsense reasoning model trained on MENTOS predicts these mental states as 
 
 To construct the MENTOS dataset from ESConv, run the following command after downloading the ESConv dataset:
 
-  `python create_mental_state.py --api_key OPENAI_API_KEY --model_type gpt-4o-2024-11-20`
+  `python create_mental_state.py --api_key OPENAI_API_KEY --model_type gpt-4o-2024-11-20 --mental_state_order Belief Emotion Intent`
 
 **Mental State Extraction Prompt Components**
 
