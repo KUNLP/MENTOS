@@ -71,7 +71,7 @@ def construct_messages_for_assistant(dialog, input_mental_states="", mental_stat
 
 
 
-def gpt_api(api_key, model_type, read_file, write_file):
+def gpt_api(api_key, model_type, read_file, write_file, Mental_State = ["Belief", "Emotion", "Intent"]):
     with open(read_file, "r", encoding="utf-8") as f:
         all_examples = [json.loads(d) for d in f] 
 
@@ -86,7 +86,7 @@ def gpt_api(api_key, model_type, read_file, write_file):
                 
                 mental_states={k:"" for k in ["Belief", "Emotion", "Intent"]}
                 input_mental_states=""
-                for mental_idx, mental_state_type in enumerate(["Belief", "Emotion", "Intent"]):
+                for mental_idx, mental_state_type in enumerate(Mental_State):
                     messages = construct_messages_for_assistant(dialog, input_mental_states=input_mental_states, mental_state_type=mental_state_type)
                     
                     response = client.chat.completions.create(
@@ -122,9 +122,10 @@ if __name__ == "__main__":
     cli_parser.add_argument("--read_file", type=str, default="ESConv_train.jsonl")
     cli_parser.add_argument("--write_file", type=str, default="data/train.jsonl")
     cli_parser.add_argument("--model_type", type=str, default="gpt-4o-2024-11-20")
+    cli_parser.add_argument("--mental_state_order", type=str, nargs="+", default=["Belief", "Emotion", "Intent"], choices=["Belief", "Emotion", "Intent"])
 
     args = cli_parser.parse_args()
 
-    gpt_api(args.api_key, args.model_type, args.read_file, args.write_file)
+    gpt_api(args.api_key, args.model_type, args.read_file, args.write_file, Mental_State=args.mental_state_order)
 
 
