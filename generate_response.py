@@ -124,9 +124,12 @@ The possible emotional reaction of the client in response to the last utterance 
     return prompt
     
 
-def make_prompt(dialog, is_strategy, add_strategy=False, is_ablation=False, remove_for_ablation=None):    
+def make_prompt(dialog, is_strategy, add_strategy=False, is_ablation=False, remove_for_ablation=None, is_implicit_mental_state=False):     
     instruction = create_instruction(dialog, is_strategy=is_strategy, add_strategy=add_strategy, is_ablation=is_ablation, remove_for_ablation=remove_for_ablation)
     system_prompt = "You are an emotional support assistant with expertise in client-centered, psychodynamic, and cognitive behavioral therapies. "
+    if is_implicit_mental_state:
+        system_prompt = "\n\nGiven a dyadic dialogue between an assistant and a client seeking emotional support, internally infer the mental states attributed to the assistant role in response to the client's last utterance. Sequentially infer Belief, Emotion, and Intent, considering. Based on these mental states, generate an appropriate emotional support response. Output only the assistant's response without explicitly presenting the inferred mental states.\n\n"
+    
     system_prompt += instruction[0].strip()
     
     messages = [{"role": "system", "content": system_prompt.strip()}]
@@ -161,7 +164,9 @@ def test(args):
 
         messages = make_prompt(example, 
                                is_strategy = args.is_strategy, add_strategy=args.add_strategy, 
-                               is_ablation=args.is_ablation, remove_for_ablation=args.remove_for_ablation)
+                               is_ablation=args.is_ablation, remove_for_ablation=args.remove_for_ablation,
+                               is_implicit_mental_state=args.is_implicit_mental_state,
+                              )
         prompt_str = tokenizer.apply_chat_template(
             messages,
             tokenize=False,
@@ -255,7 +260,8 @@ if __name__ == "__main__":
     cli_parser.add_argument("--test_file", type=str, default='comet_test.jsonl')
     cli_parser.add_argument("--new_max_token", type=int, default=100)
     
-    cli_parser.add_argument("--is_ablation", type=bool, default=False)
+    cli_parser.add_argument("--is_ablation", action="store_true")
+    cli_parser.add_argument("--is_implicit_mental_state", action="store_true")
     cli_parser.add_argument("--remove_for_ablation", type=str, default=None)
 
     cli_parser.add_argument("--batch_size", type=int, default=4)
